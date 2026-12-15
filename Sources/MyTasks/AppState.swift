@@ -55,6 +55,9 @@ final class AppState {
     /// Client-side y no persistido, como la búsqueda.
     var priorityFilter: String?
     var isRefreshing = false
+    /// Tamaño visible de la pantalla donde se abre el panel (la del icono de la
+    /// barra, que con monitor externo puede no ser NSScreen.main).
+    var panelScreenSize = NSScreen.main?.visibleFrame.size ?? CGSize(width: 1440, height: 900)
     var lastError: String?
     var hasToken: Bool
 

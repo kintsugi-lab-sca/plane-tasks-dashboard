@@ -142,7 +142,7 @@ struct PortfolioBoard: View {
 
     /// Mismo alto que el kanban en el panel.
     private var panelBoardHeight: CGFloat {
-        max(448, (NSScreen.main?.visibleFrame.height ?? 900) * 0.5)
+        max(448, app.panelScreenSize.height * 0.5)
     }
 
     private func grid(_ entries: [PortfolioEntry]) -> some View {
