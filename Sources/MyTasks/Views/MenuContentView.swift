@@ -40,22 +40,11 @@ struct MenuContentView: View {
 
     private var fs: CGFloat { CGFloat(app.settings.fontScale) }
 
-    /// Ancho del panel: que quepan todas las columnas sin scroll lateral y,
-    /// con tablero visible, al menos media pantalla (≈ un cuadrante junto con
-    /// el alto al 50 %). Tope al 85 % de la pantalla. En modo gantt el ancho
-    /// no depende de columnas: panel generoso para el eje temporal.
     private var panelWidth: CGFloat {
-        let screenWidth = NSScreen.main?.visibleFrame.width ?? 1440
-        if app.settings.boardMode == "gantt" {
-            return screenWidth * 0.62
-        }
-        if isPortfolio {
-            return screenWidth * 0.5
-        }
-        let count = max(2, app.kanbanStates.count)
-        let ideal = CGFloat(count) * 216 * fs + 28
-        let minWidth = app.kanbanStates.isEmpty ? 0 : screenWidth * 0.5
-        return min(max(ideal, minWidth), screenWidth * 0.85)
+        PanelGeometry.width(
+            boardMode: app.settings.boardMode, columns: app.kanbanStates.count,
+            fontScale: fs, screenWidth: app.panelScreenSize.width
+        )
     }
 
     /// En la vista de portafolio la cabecera no muestra pickers ni filtros:
@@ -69,9 +58,13 @@ struct MenuContentView: View {
                     .font(.system(size: 13 * fs, weight: .semibold))
                 sweepIndicator
             } else {
-                projectPicker
-                modulePicker
-                cyclePicker
+                // Prioridad 1: ceden antes el hueco libre y el buscador.
+                Group {
+                    projectPicker
+                    modulePicker
+                    cyclePicker
+                }
+                .layoutPriority(1)
             }
             if app.isRefreshing {
                 ProgressView()
@@ -292,7 +285,7 @@ struct MenuContentView: View {
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 3)
-        .frame(width: 150)
+        .frame(minWidth: 60, maxWidth: 150)
         .background(Color.primary.opacity(0.06), in: Capsule())
     }
 
@@ -411,35 +404,37 @@ struct MenuContentView: View {
     @ViewBuilder
     private var projectPicker: some View {
         @Bindable var app = app
-        Picker("Proyecto", selection: Binding(
-            get: { app.selectedProject?.id ?? "" },
-            set: { app.selectedProjectID = $0 }
-        )) {
-            ForEach(app.visibleProjects) { project in
-                Text("\(project.identifier) · \(project.name)").tag(project.id)
+        ShrinkableWidth {
+            Picker("Proyecto", selection: Binding(
+                get: { app.selectedProject?.id ?? "" },
+                set: { app.selectedProjectID = $0 }
+            )) {
+                ForEach(app.visibleProjects) { project in
+                    Text("\(project.identifier) · \(project.name)").tag(project.id)
+                }
             }
+            .labelsHidden()
+            .pickerStyle(.menu)
         }
-        .labelsHidden()
-        .pickerStyle(.menu)
-        .fixedSize()
     }
 
     @ViewBuilder
     private var modulePicker: some View {
         let modules = app.selectedProjectModules
         if !modules.isEmpty {
-            Picker("Módulo", selection: Binding(
-                get: { app.selectedModuleID ?? "" },
-                set: { app.selectedModuleID = $0.isEmpty ? nil : $0 }
-            )) {
-                Text("Todos los módulos").tag("")
-                ForEach(modules) { module in
-                    Text(module.name).tag(module.id)
+            ShrinkableWidth {
+                Picker("Módulo", selection: Binding(
+                    get: { app.selectedModuleID ?? "" },
+                    set: { app.selectedModuleID = $0.isEmpty ? nil : $0 }
+                )) {
+                    Text("Todos los módulos").tag("")
+                    ForEach(modules) { module in
+                        Text(module.name).tag(module.id)
+                    }
                 }
+                .labelsHidden()
+                .pickerStyle(.menu)
             }
-            .labelsHidden()
-            .pickerStyle(.menu)
-            .fixedSize()
         }
     }
 
@@ -447,18 +442,19 @@ struct MenuContentView: View {
     private var cyclePicker: some View {
         let cycles = app.selectedProjectCycles
         if !cycles.isEmpty {
-            Picker("Ciclo", selection: Binding(
-                get: { app.selectedCycleID ?? "" },
-                set: { app.selectedCycleID = $0.isEmpty ? nil : $0 }
-            )) {
-                Text("Todos los ciclos").tag("")
-                ForEach(cycles) { cycle in
-                    Text(cycle.name).tag(cycle.id)
+            ShrinkableWidth {
+                Picker("Ciclo", selection: Binding(
+                    get: { app.selectedCycleID ?? "" },
+                    set: { app.selectedCycleID = $0.isEmpty ? nil : $0 }
+                )) {
+                    Text("Todos los ciclos").tag("")
+                    ForEach(cycles) { cycle in
+                        Text(cycle.name).tag(cycle.id)
+                    }
                 }
+                .labelsHidden()
+                .pickerStyle(.menu)
             }
-            .labelsHidden()
-            .pickerStyle(.menu)
-            .fixedSize()
         }
     }
 
@@ -517,5 +513,21 @@ struct MenuContentView: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// Ancho natural del contenido, encogiendo solo si falta sitio. Un `Picker` de
+/// menú no sabe hacerlo: con `fixedSize` nunca encoge (y ensancha la ventana) y
+/// sin él se estira hasta ocupar todo el hueco.
+struct ShrinkableWidth: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let view = subviews.first else { return .zero }
+        let ideal = view.sizeThatFits(.unspecified)
+        guard let width = proposal.width, width < ideal.width else { return ideal }
+        return CGSize(width: max(40, width), height: ideal.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }

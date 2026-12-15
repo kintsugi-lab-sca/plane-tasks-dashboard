@@ -114,7 +114,7 @@ struct GanttBoard: View {
     /// Alto del tablero en el panel: mismo criterio que el kanban
     /// (mitad del alto visible de la pantalla, mínimo 448 pt).
     private var panelBoardHeight: CGFloat {
-        max(448, (NSScreen.main?.visibleFrame.height ?? 900) * 0.5)
+        max(448, app.panelScreenSize.height * 0.5)
     }
 
     var body: some View {

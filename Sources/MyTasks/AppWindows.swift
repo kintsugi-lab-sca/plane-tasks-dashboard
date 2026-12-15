@@ -63,6 +63,12 @@ final class AppWindows: NSObject, NSWindowDelegate {
                 .background(.regularMaterial)
                 .clipShape(RoundedRectangle(cornerRadius: 13))
                 .overlay(RoundedRectangle(cornerRadius: 13).strokeBorder(.quaternary))
+                // El contenido cambia de tamaño con el panel abierto (kanban →
+                // gantt, fila de alta) y AppKit no agranda la ventana sola:
+                // hay que seguir al contenido, no al marco de la ventana.
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in
+                    DispatchQueue.main.async { AppWindows.shared.panelContentChanged() }
+                }
             let hosting = NSHostingView(rootView: root)
             let newPanel = KeyablePanel(
                 contentRect: .zero,
@@ -78,11 +84,6 @@ final class AppWindows: NSObject, NSWindowDelegate {
             newPanel.isReleasedWhenClosed = false
             newPanel.delegate = self
             newPanel.contentView = hosting
-            hosting.postsFrameChangedNotifications = true
-            NotificationCenter.default.addObserver(
-                self, selector: #selector(panelContentChanged),
-                name: NSView.frameDidChangeNotification, object: hosting
-            )
             panel = newPanel
         }
         repositionPanel()
@@ -96,18 +97,18 @@ final class AppWindows: NSObject, NSWindowDelegate {
 
     /// Ancla el panel al borde derecho de la pantalla del status item, bajo la barra.
     private func repositionPanel() {
-        guard let panel, let hosting = panel.contentView else { return }
-        let size = hosting.fittingSize
-        guard size.width > 0, size.height > 0,
+        guard let panel, let hosting = panel.contentView,
               let screen = statusItem?.button?.window?.screen ?? NSScreen.main
         else { return }
         let vf = screen.visibleFrame
-        let x = vf.maxX - size.width - 8
-        let y = vf.maxY - size.height - 6
-        panel.setFrame(NSRect(x: x, y: y, width: size.width, height: size.height), display: true)
+        // Antes de medir: el contenido se dimensiona con esta misma pantalla.
+        if app.panelScreenSize != vf.size { app.panelScreenSize = vf.size }
+        let size = hosting.fittingSize
+        guard size.width > 0, size.height > 0 else { return }
+        panel.setFrame(PanelGeometry.panelFrame(content: size, visible: vf), display: true)
     }
 
-    @objc private func panelContentChanged() {
+    private func panelContentChanged() {
         guard let panel, panel.isVisible else { return }
         repositionPanel()
     }
@@ -147,6 +148,11 @@ final class AppWindows: NSObject, NSWindowDelegate {
                 rootView: MenuContentView(isWindow: true).environment(app)
             )
             boardWindow = window
+        }
+        // El marco guardado puede ser de un monitor que ya no está.
+        if let window = boardWindow, !window.isVisible, let screen = window.screen ?? NSScreen.main {
+            let fitted = PanelGeometry.fitted(window.frame, in: screen.visibleFrame)
+            if fitted != window.frame { window.setFrame(fitted, display: false) }
         }
         boardWindow?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
